@@ -1,0 +1,16 @@
+{
+  "dataset_path": "D:/student_resource/student_resource/dataset",
+  "src_path": "D:/student_resource/student_resource/src",
+  "output_path": "D:/c++ homework/python/ml projects/ml_pricing_challenge",
+  "model_save_path": "D:/c++ homework/python/ml projects/ml_pricing_challenge/models",
+  "image_download_path": "D:/c++ homework/python/ml projects/ml_pricing_challenge/downloaded_images",
+  "use_image_features": true,
+  "use_text_features": true,
+  "max_text_length": 512,
+  "image_size": 224,
+  "batch_size": 32,
+  "learning_rate": 1e-4,
+  "epochs": 10,
+  "test_size": 0.1,
+  "random_state": 42
+}

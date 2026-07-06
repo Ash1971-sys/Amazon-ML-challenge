@@ -1,0 +1,44 @@
+# Core Data Science Libraries
+pandas==2.0.3
+numpy==1.24.3
+scikit-learn==1.3.0
+scipy==1.11.1
+
+# Machine Learning Models
+xgboost==1.7.6
+lightgbm==4.0.0
+catboost==1.2
+
+# Deep Learning (Optional - for advanced features)
+tensorflow==2.13.0
+torch==2.0.1
+torchvision==0.15.2
+torchaudio==2.0.2
+transformers==4.30.2
+
+# Data Processing & Utilities
+Pillow==10.0.0
+requests==2.31.0
+tqdm==4.65.0
+joblib==1.3.1
+
+# Visualization
+matplotlib==3.7.2
+seaborn==0.12.2
+
+# Advanced ML Tools
+imbalanced-learn==0.11.0
+
+# Web Framework (Optional - for API deployment)
+python-multipart==0.0.6
+uvicorn==0.23.2
+fastapi==0.101.0
+
+# Development Tools
+pytest==7.4.0
+black==23.7.0
+flake8==6.0.0
+
+# Additional dependencies for enhanced features
+optuna==3.3.0  # Advanced hyperparameter optimization
+bayesian-optimization==1.4.3  # Bayesian optimization
