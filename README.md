@@ -21,3 +21,7 @@ python complete_ml_pipeline.py
 ```
 
 The pipeline writes `complete_test_out.csv` to the dataset folder. Check that it contains one prediction per test row and the columns `sample_id` and `price`.
+
+## License
+
+The [MIT License](LICENSE) covers original code in this repository. Challenge data and other materials supplied by competition organizers remain subject to their respective terms.
