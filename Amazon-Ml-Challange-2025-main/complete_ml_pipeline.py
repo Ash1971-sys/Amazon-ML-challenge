@@ -11,7 +11,8 @@ import re
 import os
 import json
 import logging
-import sys
+import argparse
+from pathlib import Path
 from typing import Tuple, Dict, List, Any
 from sklearn.preprocessing import StandardScaler, RobustScaler, LabelEncoder
 from sklearn.model_selection import train_test_split, GridSearchCV, RandomizedSearchCV, KFold
@@ -30,13 +31,6 @@ from catboost import CatBoostRegressor
 import joblib
 import warnings
 warnings.filterwarnings('ignore')
-
-# Setup
-sys.path.append("D:/student_resource/student_resource/src")
-try:
-    from utils import download_images
-except ImportError:
-    download_images = lambda *args, **kwargs: None
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -153,6 +147,8 @@ class CompletePricingModel:
     # Data Preprocessing
     def handle_outliers(self, X: np.ndarray, y: np.ndarray, z_threshold: float = 3.0) -> Tuple[np.ndarray, np.ndarray]:
         """Remove outliers using z-score"""
+        if np.ptp(y) == 0:
+            return X, y
         z_scores = np.abs(stats.zscore(y))
         mask = z_scores < z_threshold
         logger.info(f"Removed {np.sum(~mask)} outliers ({np.sum(~mask)/len(y)*100:.2f}%)")
@@ -267,32 +263,46 @@ class CompletePricingModel:
         joblib.dump(self.best_model, f"{self.config['model_save_path']}/{model_name}.pkl")
         joblib.dump(self.scaler, f"{self.config['model_save_path']}/{model_name}_scaler.pkl")
         joblib.dump(self.label_encoders, f"{self.config['model_save_path']}/{model_name}_encoders.pkl")
-        logger.info(f"Model saved")
+        joblib.dump(self.imputer, Path(self.config['model_save_path']) / f"{model_name}_imputer.pkl")
+        logger.info("Model saved")
 
 
 def main():
     """Main training function"""
     logger.info("=== COMPLETE ML PRICING PIPELINE ===")
     
-    config_path = "D:/c++ homework/python/ml projects/ml_pricing_challenge/config.json"
-    if not os.path.exists(config_path):
-        logger.error(f"Config not found: {config_path}")
-        return
+    parser = argparse.ArgumentParser(description="Train on a local catalog and export predictions.")
+    parser.add_argument("--config", type=Path, default=Path(__file__).with_name("config.json"))
+    parser.add_argument("--dataset", type=Path, help="Directory containing train.csv and test.csv")
+    parser.add_argument("--model-dir", type=Path, help="Directory for fitted model and preprocessing files")
+    args = parser.parse_args()
+    model = CompletePricingModel(args.config)
+    config = model.config
+    folder = args.dataset or Path(config["dataset_path"])
+    config["model_save_path"] = str(args.model_dir or config["model_save_path"])
+    for name in ("train.csv", "test.csv"):
+        if not (folder / name).is_file():
+            parser.error(f"Missing {folder / name}. Set --dataset to your CSV directory.")
 
-    with open(config_path) as f:
-        config = json.load(f)
+    train_df = pd.read_csv(folder / "train.csv")
+    test_df = pd.read_csv(folder / "test.csv", dtype={"sample_id": str}, keep_default_na=False)
+    for frame, required in [(train_df, {"catalog_content", "price"}), (test_df, {"sample_id", "catalog_content"})]:
+        missing = required.difference(frame.columns)
+        if missing or frame.empty:
+            parser.error(f"Expected nonempty data with columns {sorted(required)}")
+        if frame["catalog_content"].fillna("").astype(str).str.strip().eq("").any():
+            parser.error("Catalog descriptions cannot be empty.")
+    if test_df["sample_id"].duplicated().any() or test_df["sample_id"].str.strip().eq("").any():
+        parser.error("Test sample IDs must be unique and nonempty.")
+    train_df["price"] = pd.to_numeric(train_df["price"], errors="coerce")
+    if not np.isfinite(train_df["price"]).all() or (train_df["price"] <= 0).any():
+        parser.error("Training prices must be finite and positive.")
+    logger.info("Train: %s, Test: %s", train_df.shape, test_df.shape)
 
-    # Initialize
-    model = CompletePricingModel(config_path)
-
-    # Load data
-    logger.info("Loading data...")
-    train_df = pd.read_csv(f"{config['dataset_path']}/train.csv")
-    test_df = pd.read_csv(f"{config['dataset_path']}/test.csv")
-    logger.info(f"Train: {train_df.shape}, Test: {test_df.shape}")
-
-    # Extract features
-    train_processed = model.extract_features(train_df, is_train=True)
+    # Hold out raw rows before fitting encoders, removing outliers or computing medians.
+    fit_df, validation_df = train_test_split(train_df, test_size=0.15, random_state=42)
+    train_processed = model.extract_features(fit_df, is_train=True)
+    val_processed = model.extract_features(validation_df, is_train=False)
     test_processed = model.extract_features(test_df, is_train=False)
 
     # Feature columns
@@ -304,17 +314,12 @@ def main():
         'words_per_char', 'weight_per_pack'
     ]
 
-    # Prepare features
-    logger.info("Preparing features...")
-    X = train_processed[feature_cols].values
-    y = train_processed['price'].values
-    X = model.imputer.fit_transform(X)
-
-    # Handle outliers
-    X, y = model.handle_outliers(X, y, z_threshold=3.0)
-
-    # Split
-    X_train, X_val, y_train, y_val = train_test_split(X, y, test_size=0.15, random_state=42)
+    X_train, y_train = model.handle_outliers(
+        train_processed[feature_cols].values, train_processed["price"].values, z_threshold=3.0
+    )
+    X_train = model.imputer.fit_transform(X_train)
+    X_val = model.imputer.transform(val_processed[feature_cols].values)
+    y_val = val_processed["price"].values
 
     # Scale
     X_train = model.scaler.fit_transform(X_train)
@@ -323,7 +328,8 @@ def main():
     # Train
     results = model.train_models(X_train, X_val, y_train, y_val, tune_hyperparams=False)
 
-    # Save
+    if model.best_model is None:
+        raise RuntimeError("Training failed for all models. Check the logged errors.")
     model.save_model()
 
     # Summary
@@ -341,7 +347,7 @@ def main():
 
     # Save
     submission = pd.DataFrame({'sample_id': test_df['sample_id'], 'price': predictions})
-    output_file = f"{config['dataset_path']}/complete_test_out.csv"
+    output_file = folder / "complete_test_out.csv"
     submission.to_csv(output_file, index=False)
 
     logger.info(f"✓ Saved: {output_file}")
