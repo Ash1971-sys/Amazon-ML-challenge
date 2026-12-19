@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+!.env.example
+.vercel/
+node_modules/
+/data/
+/models/
+train.csv
+test.csv
+complete_test_out.csv
+*.pkl
+*.joblib
+catboost_info/
