@@ -8,7 +8,7 @@ How much does a pack of coffee cost when all you have is its listing? PriceLab t
 
 1. Select **Coffee** in the estimator. Compare the two-pack with the four-pack by selecting a bar. The other listing details stay fixed.
 2. Open **Batch pricing**, choose **Try four examples** and export the predictions. The CSV keeps the original ID order.
-3. In **Model report**, compare the regression error with a baseline that always predicts the training median. Download the sample training data to inspect the format.
+3. In **Model report**, compare the regression error with a baseline that always predicts the training median. Inspect the largest errors, then export all held-out predictions to trace a mistake to its source row.
 
 The public demo uses **896 fictional grocery listings** with simulated USD prices. It does not retrieve live retail prices. This is an independent portfolio project. The challenge data and fitted competition models are not distributed here.
 
@@ -22,7 +22,7 @@ The public demo uses **896 fictional grocery listings** with simulated USD price
 
 Use a UTF-8 comma-separated file. Quote fields containing commas, double quotes or newlines. Use unique IDs starting with a letter, digit or underscore, followed by letters, digits, dots, hyphens or underscores (100 characters maximum). Prices must use one currency. Extra columns such as `image_link` are ignored.
 
-- **Training** accepts 30–80,000 rows. **Batch pricing** accepts 1–80,000 rows. Both allow 64 MiB per file and 12,000 characters per listing. Shorter listings work best on mobile.
+- **Training** accepts 30–80,000 rows with at least two distinct descriptions. **Batch pricing** accepts 1–80,000 rows. Both allow 64 MiB per file and 12,000 characters per listing. Shorter listings work best on mobile.
 - Files and training records stay inside a browser worker. Reloading clears the custom model. Export results before leaving the page.
 - The demo focuses on groceries. If a listing has unfamiliar terms, check the match indicator and train on comparable products before relying on an estimate.
 
@@ -31,12 +31,25 @@ Use a UTF-8 comma-separated file. Quote fields containing commas, double quotes 
 | | [Browser model](web/model.js) | [Python pipeline](Amazon-Ml-Challange-2025-main/complete_ml_pipeline.py) |
 | --- | --- | --- |
 | Training | Log-linear regression with sparse word indicators, pack count and size | Compares linear, tree, boosting and stacking models |
-| Evaluation | 20% repeatable row holdout, MAE and SMAPE vs. a median baseline | 15% validation split for model selection by SMAPE |
+| Evaluation | 20% of normalized description groups held out, MAE and SMAPE vs. a median baseline | 15% validation split for model selection by SMAPE |
 | Runtime | Plain JavaScript in a Web Worker | Python with scikit-learn, XGBoost, LightGBM and CatBoost |
 
 The browser model recognizes formats such as `2 × 250 g`, `pack of 3` and labeled `Value` / `Unit` fields. It treats the first recognized size as the size per item and bounds predictions to observed training prices. Similar listings use shared terms and size proximity for context. They are not a confidence interval. The two implementations train separately and can return different predictions.
 
-The included demo splits into 716 training rows and 180 validation rows. The measured demo MAE is **$2.81** for regression and **$21.52** for the median baseline. These numbers describe synthetic data only. A random row split can overstate performance on a catalog with near-duplicates. For a real deployment, evaluate on separate products and a fresh test set.
+The included demo splits into 716 training rows and 180 validation rows. The measured demo MAE is **$2.81** for regression and **$21.52** for the median baseline. These numbers describe synthetic data only. For real deployments, also evaluate on separate products and a fresh test set.
+
+## Reading the validation report
+
+Repeated descriptions stay together after Unicode normalization, lowercasing and whitespace cleanup. The browser sets aside one fifth of the distinct descriptions, rounded up. When one listing repeats many times, the share of held-out rows can differ from 20%. Very similar products with different wording can still land on opposite sides. A product-family split is worth using if you have reliable SKU families.
+
+**Largest pricing errors** ranks up to five held-out records by the absolute difference between the supplied and estimated prices. The validation export contains all held-out rows, ordered by error. The record number starts at 1 after the header and identifies a CSV record, even if its description spans multiple lines. The export omits listing text and customer-provided IDs.
+
+The unit parser distinguishes mass (mg, g, kg, oz, lb) from volume (mL, cL, L, fl oz). For example, 25 cL and 250 mL give the model the same input. Check whether each quantity in your data describes one item or the full pack.
+
+### Design references
+
+- [scikit-learn group splitters](https://github.com/scikit-learn/scikit-learn/blob/main/sklearn/model_selection/_split.py) informed the independent JavaScript implementation of a group holdout.
+- [mithra009's Amazon ML Challenge write-up](https://github.com/mithra009/Amazon-ML-challenge-2025/blob/main/Documentation.md) motivated broader handling of quantities and units. PriceLab converts values locally and keeps the model lightweight.
 
 ## Run locally
 
