@@ -52,7 +52,7 @@ function run(task,value){
 }
 function sync(){
   const t=$('listing').value.trim(),f=features(t);
-  write('parsed',fmt(f.pack)+(f.pack===1?' item':' items')+' per pack · '+(f.oz?Number(f.oz.toFixed(2))+(f.volume?' fl oz':' oz')+' each':'Size unspecified'));
+  write('parsed',fmt(f.pack)+(f.pack===1?' item':' items')+' per pack · '+(f.oz?(f.oz<.01?'<0.01':Number(f.oz.toFixed(2)))+(f.volume?' fl oz':' oz')+' each':'Size unspecified'));
   write('chars',fmt(t.length)+' characters');
   [...$('picks').children].forEach((b,i)=>b.setAttribute('aria-pressed',t===presets[i]?'true':'false'));
   if(t!==latest){
@@ -117,6 +117,16 @@ function report(s){
   write('split',fmt(s.count-s.holdout)+' training rows · '+fmt(s.holdout)+' validation rows · '+fmt(s.terms)+' learned terms');
   $('metrics').replaceChildren();
   for(const [name,m] of [['Log-linear model',s.model],['Median baseline',s.baseline]])row('metrics',[name,money(m.mae),num(m.smape)+'%']);
+  $('auditPanel').hidden=false;
+  write('auditInfo','Showing '+s.worst.length+' of '+fmt(s.holdout)+' held-out listings, ranked by absolute error. The CSV includes every validation record and its original row number, starting at 1 after the header.');
+  write('groupInfo',fmt(s.groups)+' distinct descriptions · '+fmt(s.count-s.groups)+' repeated rows. Each description appears on only one side of the split.');
+  $('auditRows').replaceChildren();
+  const largest=s.worst[0].error;
+  for(const e of s.worst){
+    row('auditRows',[e.text,money(e.actual),money(e.predicted),money(e.error)]);
+    const cell=$('auditRows').lastElementChild.lastElementChild;
+    cell.style.setProperty('--fill',(largest?100*e.error/largest:0)+'%');
+  }
   write('trainstatus',s.demo?'Synthetic demo active.':'Training complete. Use Estimator or Batch pricing to make predictions.');
   choose(s.demo?presets[0]:s.example);
 }
@@ -140,6 +150,7 @@ function download(name,data){
 const template='sample_id,catalog_content\r\n'+presets.map((t,i)=>(i+1)+',"'+t+'"').join('\r\n');
 $('template').onclick=()=>download('catalog.csv',template);
 $('exampleBatch').onclick=()=>run('batch',template);
+$('auditExport').onclick=()=>download('validation-errors.csv',stats.audit);
 $('export').onclick=()=>download('predictions.csv',predictions);
 $('demo').onclick=()=>run('demo');
 $('trainTemplate').onclick=()=>download('synthetic-training.csv','catalog_content,price\r\n'+demoData().map(r=>'"'+r.text+'",'+r.price).join('\r\n'));

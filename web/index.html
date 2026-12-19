@@ -52,14 +52,19 @@
 <section class="panel"><h2>Validation results</h2><p id="split"></p><div class="scroll"><table><thead><tr><th>Method</th><th>MAE</th><th>SMAPE</th></tr></thead><tbody id="metrics"></tbody></table></div>
 <p>MAE is the average absolute difference in price units. SMAPE expresses the symmetric error as a percentage. Lower values are better for both.</p>
 </section>
-<section class="panel guide"><h2>Train on your catalog</h2><p>Choose a UTF-8 CSV with <code>catalog_content</code> and positive <code>price</code> values in one currency. Use 30–80,000 rows, up to 64 MiB.</p>
+<section class="panel guide"><h2>Train on your catalog</h2><p>Choose a UTF-8 CSV with <code>catalog_content</code> and positive <code>price</code> values in one currency. Use 30–80,000 rows with at least two distinct descriptions, up to 64 MiB.</p>
 <label class="upload">Choose a training CSV<input id="trainfile" type="file" accept=".csv,text/csv"></label>
 <button class="secondary" id="demo">Restore demo</button><button class="text" id="trainTemplate">Sample training data ↓</button>
 <p id="trainstatus" role="status"></p></section>
 </div>
+<section class="panel matches" id="auditPanel" hidden>
+<div class="line"><h2>Largest pricing errors</h2><button class="secondary" id="auditExport">Export validation CSV ↓</button></div>
+<p id="auditInfo"></p>
+<div class="scroll"><table class="audit"><thead><tr><th>Listing</th><th>Actual</th><th>Predicted</th><th>Absolute error</th></tr></thead><tbody id="auditRows"></tbody></table></div>
+<p id="groupInfo"></p></section>
 <section class="panel matches notes"><h2>How the model works</h2>
-<p>This browser edition fits a log-linear regression using product words, pack count, and normalized size. It holds out 20% of the rows with a repeatable shuffle before fitting. The baseline always predicts the training median. Estimates stay within the training price range.</p>
-<p>Try “pack of 3”, “6 pack” or “2 × 12 oz”. The first recognized size is treated as the size of one item. Unknown words are ignored. Similar listings are shown for comparison and do not determine the predicted price.</p>
+<p>This browser edition fits a log-linear regression using product words, pack count, and normalized size. It groups equivalent descriptions after normalizing case, Unicode and spacing, then holds out 20% of the groups, rounded up. Repeated listings stay together. The baseline always predicts the training median. Estimates stay within the training price range.</p>
+<p>Try “pack of 3”, “6 pack” or “2 × 12 oz”. Mass units include mg, g, kg, oz and lb. Volume units include mL, cL, L and fl oz. The first recognized size is treated as the size of one item. Unknown words are ignored. Similar listings are shown for comparison and do not determine the predicted price.</p>
 <p>The demo uses fictional grocery listings and simulated USD prices. Its scores describe that simulation only. The <a href="https://github.com/Ash1971-sys/Amazon-ML-challenge/blob/main/Amazon-Ml-Challange-2025-main/complete_ml_pipeline.py">original Python pipeline</a> trains separate models for the challenge. No challenge records, live prices or pretrained weights are included here.</p>
 <p>Training and prediction run locally. Reloading the page clears your custom model and results. Avoid duplicate products across splits when evaluating a model for real use.</p>
 </section></div>

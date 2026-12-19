@@ -33,24 +33,26 @@ function demoData(){
   return rows;
 }
 function features(text){
-  const s=text.toLowerCase()
+  const s=text.normalize('NFKC').toLowerCase()
     .replace(/\bvalue:\s*(\d+(?:\.\d+)?)\s*unit:\s*([a-z]+)/g,(_,v,u)=>String(Number(v))+' '+u)
     .replace(/\bfluid\s+ounces?\b/g,'fl oz')
+    .replace(/\b(milligrams?|millilit(?:er|re)s?|centilit(?:er|re)s?)\b/g,u=>u.startsWith('millig')?'mg':u.startsWith('centi')?'cl':'ml')
     .replace(/(\d)\s*[×x]\s*(?=\d)/g,'$1 x ');
   const m=s.match(/\b(?:pack|set|case|box)\s+of\s+(\d+)\b|\b(\d+)\s*[- ]?(?:packs?|pk|ct|count|pieces|pcs)\b|\b(\d+)\s+x\s+\d/);
   const n=Number(m?.[1]||m?.[2]||m?.[3]||1);
-  const unit=s.match(/\b(\d+(?:\.\d+)?)\s*[- ]?(kg|g|grams?|kilograms?|ounces?|oz|pounds?|lbs?|ml|liters?|litres?|l|fl\.?\s*oz)\b/);
+  const unit=s.match(/\b(\d+(?:\.\d+)?)\s*[- ]?(mg|kg|g|grams?|kilograms?|ounces?|oz|pounds?|lbs?|ml|cl|liters?|litres?|l|fl\.?\s*oz)\b/);
   let oz=0,volume=false;
   if(unit){
-    const u=unit[2]; volume=/^(ml|l(?!b)|fl)/.test(u);
-    const factor=volume?(u==='ml'?1/29.5735:u.startsWith('fl')?1:1000/29.5735):
-      /^(kg|kilogram)/.test(u)?1000/28.3495:u[0]==='g'?1/28.3495:/^(lb|pound)/.test(u)?16:1;
+    const u=unit[2]; volume=/^(ml|cl|l(?!b)|fl)/.test(u);
+    const factor=volume?(u==='ml'?1/29.5735:u==='cl'?10/29.5735:u.startsWith('fl')?1:1000/29.5735):
+      u==='mg'?1/28349.5:/^(kg|kilogram)/.test(u)?1000/28.3495:u[0]==='g'?1/28.3495:/^(lb|pound)/.test(u)?16:1;
     oz=Number(unit[1])*factor;
   }
-  const words=[...new Set((s.match(/[\p{L}]{2,}/gu)||[]).filter(w=>!stops.has(w)))].slice(0,48);
+  const terms=s.replace(/(\d)(?=[a-z])/g,'$1 ');
+  const words=[...new Set((terms.match(/[\p{L}]{2,}/gu)||[]).filter(w=>!stops.has(w)))].slice(0,48);
   return {pack:n,oz,volume,words};
 }
-const stops=new Set('of in for and or on to with the from per pcs ct lb lbs pound pounds fl oz ounce ounces kg gram grams ml liter liters litre litres pack packs count pk box set case pieces item name brand description unit value product bullet point'.split(' '));
+const stops=new Set('of in for and or on to with the from per pcs ct lb lbs pound pounds fl oz ounce ounces mg kg gram grams kilogram kilograms ml cl liter liters litre litres pack packs count pk box set case pieces item name brand description unit value product bullet point'.split(' '));
 function check(f){
   if(!f.words.length) throw Error('Include a product name such as coffee beans.');
   if(!(f.pack>=1&&f.pack<=10000&&f.oz>=0&&f.oz<=1e6))throw Error('Check the pack count and product size.');
@@ -102,18 +104,42 @@ function fit(train){
   }
   return {price,median:median(prices),known:f=>f.words.filter(w=>vocab.has(w)),terms:vocab.size};
 }
+// Shuffle whole normalized listing groups so repetitions cannot leak into validation.
+function groupedSplit(data){
+  const groups=new Map();
+  for(const r of data){
+    const key=r.text.normalize('NFKC').trim().toLowerCase().replace(/\s+/gu,' ');
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(r);
+  }
+  if(groups.size<2)throw Error('Include at least two distinct catalog descriptions for validation.');
+  const shuffled=shuffle([...groups.values()],2025);
+  const k=Math.ceil(shuffled.length/5);
+  return {train:shuffled.slice(k).flat(),valid:shuffled.slice(0,k).flat(),groups:groups.size};
+}
+function auditCSV(records){
+  // Numeric columns only. No catalog text or user-supplied identifiers enter the file.
+  return 'record_number,actual,predicted,absolute_error,smape_pct\r\n'+records.map(
+    r=>[r.record,r.actual,r.predicted.toFixed(4),r.error.toFixed(4),r.smape.toFixed(4)].join(',')
+  ).join('\r\n')+'\r\n';
+}
 function trainModel(rows,demo=false){
   if(rows.length<30||rows.length>80000)throw Error('Use 30 to 80,000 training rows.');
   const data=rows.map(({text,price},i)=>{
     if(!text.trim()||!(price>=.01&&price<=1e9))throw Error('Check the listing and positive price in record '+(i+1)+'.');
     const f=features(text);
     try{check(f)}catch(err){throw Error('Record '+(i+1)+': '+err.message)}
-    return {text,price,f};
+    return {text,price,f,record:i+1};
   });
-  shuffle(data,2025);
-  const k=Math.ceil(data.length/5), valid=data.slice(0,k), train=data.slice(k), m=fit(train);
+  const {train,valid,groups}=groupedSplit(data), m=fit(train);
   const test=valid.map(r=>[r.price,m.price(r.f)]);
-  const stats={demo,count:data.length,holdout:k,terms:m.terms,median:m.median,model:score(test),
+  const errors=test.map(([actual,predicted],i)=>{
+    const error=Math.abs(actual-predicted);
+    return {record:valid[i].record,actual,predicted,error,smape:200*error/(actual+predicted)};
+  }).sort((a,b)=>b.error-a.error||a.record-b.record);
+  const worst=errors.slice(0,5).map(r=>({...r,text:data[r.record-1].text.slice(0,110)}));
+  const stats={demo,count:data.length,holdout:valid.length,groups,worst,audit:auditCSV(errors),
+    terms:m.terms,median:m.median,model:score(test),
     baseline:score(test.map(([y])=>[y,m.median])),example:train[0].text};
   function estimate(text){
     const f=features(text);check(f);
@@ -184,4 +210,4 @@ function parseCSV(raw,training=false){
 function predictionsCSV(rows){
   return 'sample_id,price\r\n'+rows.map(r=>r.id+','+r.price).join('\r\n')+'\r\n';
 }
-if(typeof module!=='undefined')module.exports={features,trainModel,parseCSV,demoData,presets,predictionsCSV};
+if(typeof module!=='undefined')module.exports={groupedSplit,features,trainModel,parseCSV,demoData,presets,predictionsCSV};
