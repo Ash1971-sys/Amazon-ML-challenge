@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PriceLab · Catalog pricing by Ashmit Rana</title>
+<meta name="description" content="Estimate product prices, compare pack sizes and train a catalog regression model locally from CSV. An independent Amazon ML Challenge project by Ashmit Rana.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%235641db'/%3E%3Cpath d='M6 12L16 6L26 12L16 18ZM6 19L16 25L26 19' fill='white' stroke='white' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css"><script defer src="model.js"></script><script defer src="app.js"></script>
+</head>
+<body>
+<header><div class="wrap top">
+<a href="#estimate" class="brand"><svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#6044d9"/><path d="m6 14 12-7 12 7-12 7z" fill="white"/><path d="m6 21 12 7 12-7" fill="none" stroke="#dbff8c" stroke-width="3.2" stroke-linejoin="round"/></svg>PriceLab</a>
+<nav aria-label="Main"><a href="#estimate">Estimator</a><a href="#batch">Batch pricing</a><a href="#model">Model report</a></nav>
+<a href="https://github.com/Ash1971-sys/Amazon-ML-challenge" class="repo" target="_blank" rel="noopener">GitHub <span>↗</span></a>
+</div></header>
+<main class="wrap">
+<div class="heading"><div><div class="kicker">AMAZON ML CHALLENGE &nbsp; / &nbsp; 2025</div><h1 id="title">Product price estimator</h1><p id="sub">Explore how a listing’s wording, size and quantity affect its estimated price.</p></div>
+<a class="status" id="status" href="#model">Loading model…</a></div>
+<div id="error" role="alert" hidden></div>
+<div id="busy" role="status" hidden>Training in your browser…</div>
+<div id="estimate" class="page">
+<div class="grid">
+<section class="panel inputs"><div class="line"><h2>Product details</h2><button class="text" id="reset">↺ Reset</button></div>
+<div id="examples"><p class="label">Try an example</p><div id="picks"></div></div>
+<form id="single">
+<label for="listing">Catalog description</label>
+<textarea id="listing" required maxlength="12000" rows="3" placeholder="Include the product name, unit size and pack count"></textarea>
+<div class="line features"><span id="parsed"></span><span id="chars"></span></div>
+<button class="primary" id="submit">Estimate price <span>→</span></button>
+</form>
+</section>
+<section class="panel result"><div class="line"><h2>Estimated price</h2><span id="currency">USD</span></div>
+<div id="price" aria-live="polite">—</div><div id="unit"></div>
+<div class="divider"></div>
+<div class="line"><h3>Price by pack size</h3><small id="chartlabel">Total price</small></div>
+<div id="bars" aria-label="Select a pack size to recalculate"></div>
+<p id="notice"></p></section></div>
+<section class="panel matches"><div class="line"><h2>Similar training listings</h2><a href="#model">View model report ↗</a></div><div id="matches"></div></section>
+</div>
+<div id="batch" class="page" hidden>
+<div class="grid">
+<section class="panel"><h2>Price a CSV file</h2><p>Include <code>sample_id</code> and <code>catalog_content</code>. Use a unique ID for each listing. Extra columns are ignored.</p>
+<label class="upload">Choose a prediction CSV<input id="batchfile" type="file" accept=".csv,text/csv"></label>
+<button class="secondary" id="exampleBatch">Try four examples</button>
+<button class="text" id="template">Download template ↓</button></section>
+<section class="panel guide"><h2>Before you export</h2><p>The active model predicts each listing in its original row order. The download contains <code>sample_id,price</code>.</p><p>For your own catalog, first <a href="#model">train a model</a> using prices in one currency.</p><p>CSV files stay in this tab. Use UTF-8, up to 80,000 rows and 64 MiB per file.</p></section>
+</div>
+<section class="panel matches" id="preview" hidden><div class="line"><h2 id="count"></h2><button class="secondary" id="export">Export predictions ↓</button></div><p id="warnings"></p><div class="scroll"><table><thead><tr><th>Sample ID</th><th>Text match</th><th>Price</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+</div>
+<div id="model" class="page" hidden>
+<div class="grid">
+<section class="panel"><h2>Validation results</h2><p id="split"></p><div class="scroll"><table><thead><tr><th>Method</th><th>MAE</th><th>SMAPE</th></tr></thead><tbody id="metrics"></tbody></table></div>
+<p>MAE is the average absolute difference in price units. SMAPE expresses the symmetric error as a percentage. Lower values are better for both.</p>
+</section>
+<section class="panel guide"><h2>Train on your catalog</h2><p>Choose a UTF-8 CSV with <code>catalog_content</code> and positive <code>price</code> values in one currency. Use 30–80,000 rows, up to 64 MiB.</p>
+<label class="upload">Choose a training CSV<input id="trainfile" type="file" accept=".csv,text/csv"></label>
+<button class="secondary" id="demo">Restore demo</button><button class="text" id="trainTemplate">Sample training data ↓</button>
+<p id="trainstatus" role="status"></p></section>
+</div>
+<section class="panel matches notes"><h2>How the model works</h2>
+<p>This browser edition fits a log-linear regression using product words, pack count, and normalized size. It holds out 20% of the rows with a repeatable shuffle before fitting. The baseline always predicts the training median. Estimates stay within the training price range.</p>
+<p>Try “pack of 3”, “6 pack” or “2 × 12 oz”. The first recognized size is treated as the size of one item. Unknown words are ignored. Similar listings are shown for comparison and do not determine the predicted price.</p>
+<p>The demo uses fictional grocery listings and simulated USD prices. Its scores describe that simulation only. The <a href="https://github.com/Ash1971-sys/Amazon-ML-challenge/blob/main/Amazon-Ml-Challange-2025-main/complete_ml_pipeline.py">original Python pipeline</a> trains separate models for the challenge. No challenge records, live prices or pretrained weights are included here.</p>
+<p>Training and prediction run locally. Reloading the page clears your custom model and results. Avoid duplicate products across splits when evaluating a model for real use.</p>
+</section></div>
+<footer><span>Built by <a href="https://github.com/Ash1971-sys">Ashmit Rana</a> · Independent portfolio project</span><span id="foot">Synthetic demo data · Illustrative estimates</span></footer>
+</main></body></html>
